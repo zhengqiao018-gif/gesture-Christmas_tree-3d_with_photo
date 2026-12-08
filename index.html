@@ -1,106 +1,525 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Grand Luxury Tree · 手势控制 3D 圣诞树</title>
-    <meta name="description" content="用手势和照片点亮的 3D 粒子圣诞树，基于 Three.js 与 MediaPipe。">
-    <meta name="theme-color" content="#050d1a">
-
-    <!-- 分享到社交平台时的预览卡片 -->
-    <meta property="og:type" content="website">
-    <meta property="og:title" content="Grand Luxury Tree · 手势控制 3D 圣诞树">
-    <meta property="og:description" content="挥挥手就能让这棵粒子圣诞树炸裂成星云，还能把你的照片挂上去。Three.js + MediaPipe，纯前端。">
-    <meta property="og:url" content="https://timo8848.github.io/gesture-Christmas_tree-3d_with_photo/">
-    <meta property="og:image" content="https://timo8848.github.io/gesture-Christmas_tree-3d_with_photo/assets/og-image.png">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
-    <meta name="twitter:card" content="summary_large_image">
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&display=swap">
-    <link rel="stylesheet" href="css/style.css">
-
-    <script type="importmap">
-    {
-        "imports": {
-            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
-            "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/+esm"
-        }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Merry Christmas - 3D 手势定制圣诞树</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body, html {
+      width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(circle at center, #0a192f 0%, #02040a 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #fff; user-select: none;
     }
-    </script>
+    #canvas-container { position: fixed; inset: 0; z-index: 1; }
+    
+    /* 顶部定制标题与祝福语 */
+    #ui-header {
+      position: fixed; top: 28px; left: 0; right: 0; z-index: 10;
+      text-align: center; pointer-events: none; padding: 0 20px;
+    }
+    #recipient-title {
+      font-size: clamp(24px, 5vw, 38px); font-weight: 700; letter-spacing: 2px;
+      background: linear-gradient(90deg, #ffd700, #fff6b3, #ffd700);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      text-shadow: 0 0 25px rgba(255, 215, 0, 0.45);
+      margin-bottom: 8px;
+    }
+    #blessing-text {
+      font-size: clamp(14px, 3vw, 18px); color: rgba(255, 255, 255, 0.88);
+      max-width: 600px; margin: 0 auto; line-height: 1.5;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+    }
+
+    /* 底部手势状态提示栏 */
+    #gesture-bar {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      z-index: 10; display: flex; flex-direction: column; align-items: center; gap: 8px;
+      width: 90%; max-width: 460px; pointer-events: none;
+    }
+    .status-pill {
+      background: rgba(15, 25, 45, 0.72); backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 215, 0, 0.45); border-radius: 999px;
+      padding: 8px 20px; font-size: 14px; color: #ffe885;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5); text-align: center;
+    }
+    .guide-tips {
+      font-size: 12px; color: rgba(255, 255, 255, 0.65); text-align: center;
+    }
+
+    /* 右下角摄像头小窗 */
+    #cam-preview {
+      position: fixed; bottom: 90px; right: 16px; z-index: 10;
+      width: 110px; height: 82px; border-radius: 10px; overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.25); background: #000;
+      transform: scaleX(-1); opacity: 0.75;
+    }
+    #webcam { width: 100%; height: 100%; object-fit: cover; }
+
+    /* 照片放大弹窗 */
+    #photo-modal {
+      position: fixed; inset: 0; z-index: 20;
+      background: rgba(0, 0, 0, 0.82); backdrop-filter: blur(8px);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      opacity: 0; pointer-events: none; transition: opacity 0.35s ease;
+    }
+    #photo-modal.active { opacity: 1; pointer-events: auto; }
+    #photo-modal img {
+      max-width: 84vw; max-height: 68vh; border-radius: 14px;
+      border: 3px solid rgba(255, 215, 0, 0.75);
+      box-shadow: 0 0 40px rgba(255, 215, 0, 0.4);
+      transform: scale(0.85); transition: transform 0.35s ease;
+    }
+    #photo-modal.active img { transform: scale(1); }
+    #photo-caption {
+      margin-top: 14px; font-size: 15px; color: #ffe885; letter-spacing: 1px;
+    }
+  </style>
 </head>
 <body>
 
-    <div id="loader">
-        <div class="spinner"></div>
-        <div class="loader-text">Loading Memories</div>
-    </div>
+  <!-- 顶部文字展示 -->
+  <div id="ui-header">
+    <div id="recipient-title"></div>
+    <div id="blessing-text"></div>
+  </div>
 
-    <div id="canvas-container"></div>
+  <!-- 3D 渲染画布 -->
+  <div id="canvas-container"></div>
 
-    <div id="ui-layer">
-        <h1>Merry Christmas</h1>
+  <!-- 摄像头预览 -->
+  <div id="cam-preview">
+    <video id="webcam" autoplay playsinline muted></video>
+  </div>
 
-        <div class="controls-wrapper">
-            <div class="btn-group">
-                <label class="upload-btn">
-                    Select Folder
-                    <input type="file" id="folder-input" webkitdirectory directory multiple>
-                </label>
+  <!-- 底部状态提示 -->
+  <div id="gesture-bar">
+    <div class="status-pill" id="status-text">正在启动摄像头与手势引擎...</div>
+    <div class="guide-tips">✊ 握拳：聚拢成圣诞树 ｜ 🖐 张开：散开星云 ｜ 👌 双指捏合：放大查看合照</div>
+  </div>
 
-                <label class="upload-btn">
-                    Select Files
-                    <input type="file" id="file-input" multiple accept="image/*">
-                </label>
-            </div>
-            <div class="btn-group">
-                <button class="upload-btn" id="save-btn" type="button">Save Image</button>
-                <button class="upload-btn" id="help-btn" type="button">Controls</button>
-            </div>
-            <p class="hint-text">
-                拖拽旋转 · 滚轮缩放<br>
-                H 隐藏界面 · T 聚成树 · S 散开 · D 调试
-            </p>
-        </div>
-    </div>
+  <!-- 合照放大查看层 -->
+  <div id="photo-modal" onclick="closePhotoModal()">
+    <img id="modal-img" src="" alt="圣诞专属合照">
+    <div id="photo-caption"></div>
+  </div>
 
-    <!-- 首次进入的引导：不讲清楚要做什么手势，用户开了摄像头也只会发愣 -->
-    <div id="onboarding" hidden>
-        <div class="onboarding-card">
-            <h2>用手势控制这棵树</h2>
-            <ul class="gesture-list">
-                <li>
-                    <span class="gesture-emoji">✊</span>
-                    <strong>握拳</strong>
-                    <span>粒子聚合成圣诞树</span>
-                </li>
-                <li>
-                    <span class="gesture-emoji">🖐️</span>
-                    <strong>张开手掌</strong>
-                    <span>炸裂成星云，左右移动手掌转动视角</span>
-                </li>
-                <li>
-                    <span class="gesture-emoji">🤏</span>
-                    <strong>捏合手指</strong>
-                    <span>随机抓一张照片放大到眼前</span>
-                </li>
-            </ul>
-            <p class="onboarding-note">
-                没有摄像头也能玩：拖拽旋转、滚轮缩放，<kbd>T</kbd> / <kbd>S</kbd> 切换形态。
-            </p>
-            <button class="upload-btn onboarding-start" id="onboarding-close" type="button">开始</button>
-        </div>
-    </div>
+  <!-- 引入 Three.js 与 MediaPipe Hands -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
 
-    <div id="webcam-wrapper">
-        <video id="webcam" autoplay playsinline muted></video>
-        <div id="debug-info">—</div>
-        <div id="status-info">Initializing…</div>
-    </div>
+  <script>
+    // =========================================================================
+    // 🎄【接单定制修改区】已关联你生成的三张圣诞氛围图片
+    // =========================================================================
+    const CUSTOM_CONFIG = {
+      title: "✨ Merry Christmas · 圣诞快乐 ✨",
+      blessing: "愿这棵为你点亮的星光圣诞树，带给你一整个冬天的温暖与幸运 🎄✨",
+      // 对应的三张圣诞美图
+      photos: [
+        "images/1.jpg",  // 圣诞集市雪景图
+        "images/2.jpg",  // 温馨家庭拆礼物图
+        "images/3.jpg",  // 室内壁炉圣诞树图
+        "images/1.jpg",  // 循环填充卡片位置
+        "images/2.jpg",
+        "images/3.jpg"
+      ],
+      photoCaption: "✨ 记录温馨圣诞的独家记忆 ✨"
+    };
+    // =========================================================================
 
-    <script type="module" src="js/main.js"></script>
+    document.getElementById('recipient-title').innerText = CUSTOM_CONFIG.title;
+    document.getElementById('blessing-text').innerText = CUSTOM_CONFIG.blessing;
+    document.getElementById('photo-caption').innerText = CUSTOM_CONFIG.photoCaption;
+
+    // --- Three.js 3D 场景初始化 ---
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x02040a, 0.016);
+
+    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(0, 4, 24);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+    scene.add(ambientLight);
+
+    const pointLight = new THREE.PointLight(0xffd700, 2, 20);
+    pointLight.position.set(0, 8.5, 0);
+    scene.add(pointLight);
+
+    // --- 生成粒子圣诞树与散开星云 ---
+    const PARTICLE_COUNT = 2800;
+    const geometry = new THREE.BufferGeometry();
+    const currentPositions = new Float32Array(PARTICLE_COUNT * 3);
+    const treePositions = new Float32Array(PARTICLE_COUNT * 3);
+    const nebulaPositions = new Float32Array(PARTICLE_COUNT * 3);
+    const colors = new Float32Array(PARTICLE_COUNT * 3);
+
+    const palette = [
+      new THREE.Color('#2ecc71'), // 圣诞绿
+      new THREE.Color('#27ae60'), // 深翠绿
+      new THREE.Color('#ffd700'), // 暖金
+      new THREE.Color('#ff4d4d'), // 圣诞红
+      new THREE.Color('#ffffff'), // 星光白
+      new THREE.Color('#ffeb7a')  // 亮黄
+    ];
+
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const i3 = i * 3;
+      // 1. 圣诞树形态（圆锥螺旋）
+      const ratio = i / PARTICLE_COUNT;
+      const y = ratio * 14 - 6; 
+      const maxRadius = (1 - ratio) * 5.8;
+      const angle = ratio * Math.PI * 26 + (Math.random() - 0.5) * 0.6;
+      const r = maxRadius * (0.35 + Math.random() * 0.65);
+
+      treePositions[i3] = Math.cos(angle) * r;
+      treePositions[i3 + 1] = y;
+      treePositions[i3 + 2] = Math.sin(angle) * r;
+
+      // 2. 星云形态（球形扩散）
+      const u = Math.random();
+      const v = Math.random();
+      const theta = u * 2.0 * Math.PI;
+      const phi = Math.acos(2.0 * v - 1.0);
+      const radius = 9 + Math.random() * 13;
+
+      nebulaPositions[i3] = radius * Math.sin(phi) * Math.cos(theta);
+      nebulaPositions[i3 + 1] = radius * Math.sin(phi) * Math.sin(theta) + 1;
+      nebulaPositions[i3 + 2] = radius * Math.cos(phi);
+
+      currentPositions[i3] = nebulaPositions[i3];
+      currentPositions[i3 + 1] = nebulaPositions[i3 + 1];
+      currentPositions[i3 + 2] = nebulaPositions[i3 + 2];
+
+      const color = palette[Math.floor(Math.random() * palette.length)];
+      colors[i3] = color.r;
+      colors[i3 + 1] = color.g;
+      colors[i3 + 2] = color.b;
+    }
+
+    geometry.setAttribute('position', new THREE.BufferAttribute(currentPositions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    function createGlowTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64; canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(0.3, 'rgba(255,240,180,0.85)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    const material = new THREE.PointsMaterial({
+      size: 0.32,
+      map: createGlowTexture(),
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+
+    const treeGroup = new THREE.Group();
+    const particleSystem = new THREE.Points(geometry, material);
+    treeGroup.add(particleSystem);
+
+    // =========================================================================
+    // 🌟 核心优化：构建真 3D 立体多角星（3D Stellated Star）
+    // =========================================================================
+    function create3DStarGeometry(outerRadius, innerRadius, depth) {
+      const geom = new THREE.BufferGeometry();
+      const vertices = [];
+      const indices = [];
+
+      // 顶角数量
+      const points = 5;
+      
+      // 正反两面中心深度顶点
+      const centerFront = [0, 0, depth];
+      const centerBack = [0, 0, -depth];
+
+      // 生成 5 个外顶角和 5 个内凹角
+      const outerPoints = [];
+      const innerPoints = [];
+
+      for (let i = 0; i < points; i++) {
+        const angleOuter = (i * Math.PI * 2) / points + Math.PI / 2;
+        const angleInner = ((i + 0.5) * Math.PI * 2) / points + Math.PI / 2;
+
+        outerPoints.push([Math.cos(angleOuter) * outerRadius, Math.sin(angleOuter) * outerRadius, 0]);
+        innerPoints.push([Math.cos(angleInner) * innerRadius, Math.sin(angleInner) * innerRadius, 0]);
+      }
+
+      // 顶点池
+      const allVerts = [centerFront, centerBack, ...outerPoints, ...innerPoints];
+      
+      // 添加到平面坐标
+      allVerts.forEach(v => vertices.push(...v));
+
+      // 索引映射：0=前中心，1=后中心，2..6=外顶角，7..11=内凹角
+      for (let i = 0; i < points; i++) {
+        const outerIdx = 2 + i;
+        const innerIdx1 = 7 + i;
+        const innerIdx2 = 7 + ((i - 1 + points) % points);
+
+        // 正面三角形（前中心到各边缘角）
+        indices.push(0, innerIdx2, outerIdx);
+        indices.push(0, outerIdx, innerIdx1);
+
+        // 背面三角形（后中心到各边缘角）
+        indices.push(1, outerIdx, innerIdx2);
+        indices.push(1, innerIdx1, outerIdx);
+      }
+
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    const starGroup = new THREE.Group();
+    starGroup.position.set(0, 8.4, 0);
+
+    // 1. 内部核心高光立体星
+    const innerStarGeo = create3DStarGeometry(0.9, 0.38, 0.25);
+    const innerStarMat = new THREE.MeshPhongMaterial({
+      color: 0xffe855,
+      emissive: 0xffaa00,
+      shininess: 90,
+      specular: 0xffffff,
+      flatShading: true,
+      side: THREE.DoubleSide
+    });
+    const innerStar = new THREE.Mesh(innerStarGeo, innerStarMat);
+    starGroup.add(innerStar);
+
+    // 2. 外部晶莹发光透光立体星（略微放大并旋转偏置）
+    const outerStarGeo = create3DStarGeometry(1.05, 0.44, 0.32);
+    const outerStarMat = new THREE.MeshBasicMaterial({
+      color: 0xffd700,
+      transparent: true,
+      opacity: 0.45,
+      wireframe: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide
+    });
+    const outerStar = new THREE.Mesh(outerStarGeo, outerStarMat);
+    outerStar.rotation.z = Math.PI / 10;
+    starGroup.add(outerStar);
+
+    // 3. 顶部微型立体环绕星芒粒子
+    const starGlowGeo = new THREE.BufferGeometry();
+    const starGlowCount = 20;
+    const starGlowPos = new Float32Array(starGlowCount * 3);
+    for (let i = 0; i < starGlowCount; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const r = 0.5 + Math.random() * 0.8;
+      starGlowPos[i*3] = Math.cos(angle) * r;
+      starGlowPos[i*3+1] = Math.sin(angle) * r;
+      starGlowPos[i*3+2] = (Math.random() - 0.5) * 0.5;
+    }
+    starGlowGeo.setAttribute('position', new THREE.BufferAttribute(starGlowPos, 3));
+    const starGlowMat = new THREE.PointsMaterial({
+      size: 0.28,
+      color: 0xfff3a0,
+      map: createGlowTexture(),
+      transparent: true,
+      blending: THREE.AdditiveBlending
+    });
+    const starGlowPoints = new THREE.Points(starGlowGeo, starGlowMat);
+    starGroup.add(starGlowPoints);
+
+    treeGroup.add(starGroup);
+
+    // --- 挂载 3D 照片卡片 ---
+    const textureLoader = new THREE.TextureLoader();
+    const photoMeshes = [];
+
+    CUSTOM_CONFIG.photos.forEach((url, idx) => {
+      const ratio = (idx + 1) / (CUSTOM_CONFIG.photos.length + 1);
+      const y = ratio * 10 - 4.5;
+      const r = (1 - ratio) * 5.2 + 0.8;
+      const angle = idx * ((Math.PI * 2) / CUSTOM_CONFIG.photos.length);
+
+      const tex = textureLoader.load(url);
+      const planeGeo = new THREE.PlaneGeometry(1.8, 1.8);
+      const planeMat = new THREE.MeshBasicMaterial({
+        map: tex, side: THREE.DoubleSide, color: 0xffffff
+      });
+      const mesh = new THREE.Mesh(planeGeo, planeMat);
+
+      // 加金色边框
+      const borderGeo = new THREE.PlaneGeometry(1.96, 1.96);
+      const borderMat = new THREE.MeshBasicMaterial({ color: 0xffd700, side: THREE.DoubleSide });
+      const borderMesh = new THREE.Mesh(borderGeo, borderMat);
+      borderMesh.position.z = -0.02;
+      mesh.add(borderMesh);
+
+      mesh.userData = {
+        treePos: new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r),
+        nebulaPos: new THREE.Vector3(Math.cos(angle) * (r + 5), y * 1.4, Math.sin(angle) * (r + 5)),
+        url: url
+      };
+      mesh.position.copy(mesh.userData.nebulaPos);
+      treeGroup.add(mesh);
+      photoMeshes.push(mesh);
+    });
+
+    scene.add(treeGroup);
+
+    // --- 交互状态控制 ---
+    let isTreeFormed = false; 
+    let currentPhotoIndex = 0;
+    let isModalOpen = false;
+    const statusText = document.getElementById('status-text');
+    const photoModal = document.getElementById('photo-modal');
+    const modalImg = document.getElementById('modal-img');
+
+    function openPhotoModal() {
+      if (isModalOpen || CUSTOM_CONFIG.photos.length === 0) return;
+      isModalOpen = true;
+      modalImg.src = CUSTOM_CONFIG.photos[currentPhotoIndex % CUSTOM_CONFIG.photos.length];
+      currentPhotoIndex++;
+      photoModal.classList.add('active');
+    }
+
+    function closePhotoModal() {
+      isModalOpen = false;
+      photoModal.classList.remove('active');
+    }
+
+    // --- MediaPipe 手势识别 ---
+    const videoElement = document.getElementById('webcam');
+
+    function onHandResults(results) {
+      if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+        statusText.innerText = "👋 请将手掌放入摄像头画面中";
+        return;
+      }
+
+      const landmarks = results.multiHandLandmarks[0];
+      const wrist = landmarks[0];
+      const thumbTip = landmarks[4];
+      const indexTip = landmarks[8];
+      const middleTip = landmarks[12];
+      const ringTip = landmarks[16];
+      const pinkyTip = landmarks[20];
+
+      const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+      const pinchDist = dist(thumbTip, indexTip);
+      const middleDist = dist(middleTip, wrist);
+
+      const avgFingerDist = (
+        dist(indexTip, wrist) +
+        dist(middleTip, wrist) +
+        dist(ringTip, wrist) +
+        dist(pinkyTip, wrist)
+      ) / 4;
+
+      if (pinchDist < 0.055 && middleDist > 0.22) {
+        statusText.innerText = "👌 识别到【捏合】：放大查看专属合照";
+        openPhotoModal();
+      } else if (avgFingerDist < 0.23) {
+        statusText.innerText = "✊ 识别到【握拳】：粒子聚拢成圣诞树";
+        isTreeFormed = true;
+        closePhotoModal();
+      } else {
+        statusText.innerText = "🖐 识别到【张开手掌】：星云散开";
+        isTreeFormed = false;
+        closePhotoModal();
+      }
+    }
+
+    async function initHandTracking() {
+      try {
+        const hands = new Hands({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+        hands.setOptions({
+          maxNumHands: 1,
+          modelComplexity: 1,
+          minDetectionConfidence: 0.65,
+          minTrackingConfidence: 0.6
+        });
+        hands.onResults(onHandResults);
+
+        const cam = new Camera(videoElement, {
+          onFrame: async () => {
+            await hands.send({ image: videoElement });
+          },
+          width: 320,
+          height: 240
+        });
+        await cam.start();
+        statusText.innerText = "✅ 摄像头已就绪，试试握拳或捏合手指！";
+      } catch (err) {
+        statusText.innerText = "⚠️ 未检测到摄像头（可点击屏幕切换形态/查看照片）";
+        document.getElementById('cam-preview').style.display = 'none';
+      }
+    }
+    initHandTracking();
+
+    container.addEventListener('click', () => {
+      if (!isTreeFormed) {
+        isTreeFormed = true;
+        statusText.innerText = "🎄 圣诞树已聚拢（再次点击查看照片）";
+      } else if (!isModalOpen) {
+        openPhotoModal();
+      }
+    });
+
+    // --- 动画循环 ---
+    let time = 0;
+    function animate() {
+      requestAnimationFrame(animate);
+      time += 0.01;
+
+      treeGroup.rotation.y += 0.004;
+
+      // 立体星星旋转与呼吸动态
+      starGroup.rotation.y += 0.015;
+      starGroup.rotation.x = Math.sin(time * 0.8) * 0.08;
+      const starScale = isTreeFormed ? (1.0 + Math.sin(time * 3) * 0.06) : 0.01;
+      starGroup.scale.setScalar(starScale);
+
+      // 边缘星芒微动
+      starGlowPoints.rotation.z -= 0.01;
+
+      const posAttr = geometry.attributes.position;
+      const targetArray = isTreeFormed ? treePositions : nebulaPositions;
+
+      for (let i = 0; i < PARTICLE_COUNT * 3; i++) {
+        posAttr.array[i] += (targetArray[i] - posAttr.array[i]) * 0.06;
+      }
+      posAttr.needsUpdate = true;
+
+      photoMeshes.forEach((mesh) => {
+        const target = isTreeFormed ? mesh.userData.treePos : mesh.userData.nebulaPos;
+        mesh.position.lerp(target, 0.06);
+        mesh.lookAt(camera.position);
+      });
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
 </body>
 </html>
